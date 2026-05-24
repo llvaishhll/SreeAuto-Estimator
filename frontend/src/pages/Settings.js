@@ -175,61 +175,14 @@ const Settings = () => {
           </div>
         )}
 
-        {/* Diagnostic/Software Rate */}
-        <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="diagnostic-section">
-          <h2 className="text-xl font-semibold tracking-tight text-neutral-900 mb-4" style={{ fontFamily: 'Outfit, sans-serif' }}>
-            Diagnostic / Software Rate
-          </h2>
-          <p className="text-sm text-neutral-600 mb-4">Fixed hourly rate for diagnostic and software work</p>
-          <div className="max-w-xs">
-            <Label className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
-              Rate (AED / hour)
-            </Label>
-            <Input
-              type="number"
-              step="0.01"
-              value={diagnosticRate}
-              onChange={(e) => setDiagnosticRate(e.target.value)}
-              disabled={!isAdmin}
-              className="mt-2 rounded-sm"
-              data-testid="diagnostic-rate-input"
-            />
-          </div>
-        </div>
-
-        {/* High-Visibility Part GP */}
-        <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="high-visibility-section">
-          <h2 className="text-xl font-semibold tracking-tight text-neutral-900 mb-4" style={{ fontFamily: 'Outfit, sans-serif' }}>
-            High-Visibility Part GP%
-          </h2>
-          <p className="text-sm text-neutral-600 mb-4">Fixed gross profit margin for price-sensitive commodity parts (Brakes, Spark Plugs, Coils, Filters, Batteries)</p>
-          <div className="max-w-xs">
-            <Label className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
-              GP Percentage (%)
-            </Label>
-            <Input
-              type="number"
-              step="0.01"
-              value={highVisibilityGp}
-              onChange={(e) => setHighVisibilityGp(e.target.value)}
-              disabled={!isAdmin}
-              className="mt-2 rounded-sm"
-              data-testid="high-visibility-gp-input"
-            />
-            <p className="text-xs text-neutral-500 mt-2">
-              Multiplier: {highVisibilityGp > 0 && highVisibilityGp < 100 ? (1 / (1 - parseFloat(highVisibilityGp) / 100)).toFixed(4) : '—'}x
-            </p>
-          </div>
-        </div>
-
-        {/* Labor Tiers */}
+        {/* Labor Tiers - Most prominent (admin's main labor rate config) */}
         <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="labor-tiers-section">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-xl font-semibold tracking-tight text-neutral-900" style={{ fontFamily: 'Outfit, sans-serif' }}>
-                Labor Volume-Discount Grid
+                Labor Rates (Volume-Discount Grid)
               </h2>
-              <p className="text-sm text-neutral-600 mt-1">Rate tiers based on total hours per line item</p>
+              <p className="text-sm text-neutral-600 mt-1">Hourly labor rates based on total hours per line item. The tier matching the total hours determines the per-hour rate.</p>
             </div>
             {isAdmin && (
               <Button
@@ -395,6 +348,53 @@ const Settings = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        {/* High-Visibility Part GP */}
+        <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="high-visibility-section">
+          <h2 className="text-xl font-semibold tracking-tight text-neutral-900 mb-4" style={{ fontFamily: 'Outfit, sans-serif' }}>
+            High-Visibility Part GP%
+          </h2>
+          <p className="text-sm text-neutral-600 mb-4">Fixed gross profit margin for price-sensitive commodity parts (Brakes, Spark Plugs, Coils, Filters, Batteries)</p>
+          <div className="max-w-xs">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+              GP Percentage (%)
+            </Label>
+            <Input
+              type="number"
+              step="0.01"
+              value={highVisibilityGp}
+              onChange={(e) => setHighVisibilityGp(e.target.value)}
+              disabled={!isAdmin}
+              className="mt-2 rounded-sm"
+              data-testid="high-visibility-gp-input"
+            />
+            <p className="text-xs text-neutral-500 mt-2">
+              Multiplier: {highVisibilityGp > 0 && highVisibilityGp < 100 ? (1 / (1 - parseFloat(highVisibilityGp) / 100)).toFixed(4) : '—'}x
+            </p>
+          </div>
+        </div>
+
+        {/* Diagnostic/Software Rate */}
+        <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="diagnostic-section">
+          <h2 className="text-xl font-semibold tracking-tight text-neutral-900 mb-4" style={{ fontFamily: 'Outfit, sans-serif' }}>
+            Diagnostic / Software Rate
+          </h2>
+          <p className="text-sm text-neutral-600 mb-4">Fixed hourly rate for diagnostic and software work</p>
+          <div className="max-w-xs">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+              Rate (AED / hour)
+            </Label>
+            <Input
+              type="number"
+              step="0.01"
+              value={diagnosticRate}
+              onChange={(e) => setDiagnosticRate(e.target.value)}
+              disabled={!isAdmin}
+              className="mt-2 rounded-sm"
+              data-testid="diagnostic-rate-input"
+            />
           </div>
         </div>
 

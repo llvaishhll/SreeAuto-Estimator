@@ -24,8 +24,27 @@ const Dashboard = () => {
   const [vehicleModel, setVehicleModel] = useState('');
   const [jobCardNumber, setJobCardNumber] = useState('');
 
-  // Pricing settings (loaded from backend)
-  const [pricingSettings, setPricingSettings] = useState(null);
+  // Fallback default pricing (used until backend settings load, or if API fails)
+  const DEFAULT_PRICING = {
+    diagnostic_rate: 300.0,
+    labor_tiers: [
+      { min_hours: 0.0, max_hours: 5.0, rate: 200.0 },
+      { min_hours: 5.1, max_hours: 10.0, rate: 180.0 },
+      { min_hours: 10.1, max_hours: null, rate: 150.0 },
+    ],
+    standard_part_tiers: [
+      { min_cost: 0.0, max_cost: 50.0, multiplier: 3.0 },
+      { min_cost: 51.0, max_cost: 200.0, multiplier: 2.2 },
+      { min_cost: 201.0, max_cost: 500.0, multiplier: 1.8 },
+      { min_cost: 510.0, max_cost: 1500.0, multiplier: 1.5 },
+      { min_cost: 1501.0, max_cost: 4000.0, multiplier: 1.35 },
+      { min_cost: 4001.0, max_cost: null, multiplier: 1.25 },
+    ],
+    high_visibility_gp_percentage: 12.0,
+  };
+
+  // Pricing settings (initialized with defaults, overridden when backend loads)
+  const [pricingSettings, setPricingSettings] = useState(DEFAULT_PRICING);
 
   // Line items
   const [lineItems, setLineItems] = useState([{
@@ -117,6 +136,11 @@ const Dashboard = () => {
     setLineItems(items => items.map(item => {
       if (item.id === id) {
         const updated = { ...item, [field]: value };
+
+        // When changing type, reset the cost/hours input to avoid wrong semantics carrying over
+        if (field === 'item_type' && item.item_type !== value) {
+          updated.cost_or_hours = 0;
+        }
 
         // Recalculate unit price and line total
         const unitPrice = calculateUnitPrice(updated.item_type, parseFloat(updated.cost_or_hours) || 0, parseFloat(updated.quantity) || 1);
@@ -384,7 +408,7 @@ const Dashboard = () => {
                 <tr className="bg-neutral-100 border-b border-neutral-200">
                   <th className="p-2 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Type</th>
                   <th className="p-2 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Description</th>
-                  <th className="p-2 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Cost/Hours</th>
+                  <th className="p-2 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Hours / Cost</th>
                   <th className="p-2 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Unit Price</th>
                   <th className="p-2 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Qty</th>
                   <th className="p-2 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Line Total</th>
@@ -420,14 +444,21 @@ const Dashboard = () => {
                       />
                     </td>
                     <td className="p-2">
-                      <Input
-                        type="number"
-                        step="0.01"
-                        value={item.cost_or_hours}
-                        onChange={(e) => updateLineItem(item.id, 'cost_or_hours', e.target.value)}
-                        className="rounded-sm"
-                        data-testid={`cost-hours-input-${index}`}
-                      />
+                      <div className="flex flex-col gap-1">
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={item.cost_or_hours}
+                          onChange={(e) => updateLineItem(item.id, 'cost_or_hours', e.target.value)}
+                          className="rounded-sm"
+                          placeholder={(item.item_type === 'Labor' || item.item_type === 'Diagnostic/Software') ? 'Hours' : 'Cost in AED'}
+                          data-testid={`cost-hours-input-${index}`}
+                        />
+                        <span className="text-[10px] uppercase tracking-wider text-neutral-500 font-semibold" data-testid={`cost-hours-unit-${index}`}>
+                          {(item.item_type === 'Labor' || item.item_type === 'Diagnostic/Software') ? 'HOURS' : 'COST (AED)'}
+                        </span>
+                      </div>
                     </td>
                     <td className="p-2">
                       <div className="px-3 py-2 bg-neutral-100 rounded-sm text-sm font-medium text-neutral-900" data-testid={`unit-price-${index}`}>
