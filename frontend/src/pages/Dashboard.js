@@ -298,8 +298,10 @@ const Dashboard = () => {
     navigate('/dashboard');
   };
 
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState(null);
+
   // Export to PDF (opens in new tab; uses branding from pricing settings; hides cost & internal notes)
-  const exportToPDF = () => {
+  const exportToPDF = (forceInlinePreview = false) => {
     const doc = new jsPDF();
     const shopName = pricingSettings?.shop_name || 'Sree Auto Estimator';
     const logo = pricingSettings?.logo_base64 || '';
@@ -403,19 +405,47 @@ const Dashboard = () => {
     doc.setFont('helvetica', 'italic');
     doc.text(footerNote, 105, 287, { align: 'center' });
 
-    // Open in new tab instead of download (more reliable in preview/iframe)
     try {
       const pdfBlob = doc.output('blob');
       const blobUrl = URL.createObjectURL(pdfBlob);
-      const newWin = window.open(blobUrl, '_blank');
-      if (!newWin) {
-        // Popup blocked - fall back to download
-        doc.save(`quotation_${jobCardNumber || 'draft'}_${Date.now()}.pdf`);
-        alert('PDF opened in download (popup blocker may have prevented opening in new tab).');
+
+      if (forceInlinePreview) {
+        // Show in modal directly
+        setPdfPreviewUrl(blobUrl);
+        return;
       }
+
+      // Try opening in a new tab via anchor click (NOT blocked by Chrome popup blocker)
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      // ALSO open inline preview as backup (in case Chrome blocked new tab in iframe)
+      setPdfPreviewUrl(blobUrl);
     } catch (e) {
       console.error('PDF export error:', e);
       alert('Failed to export PDF: ' + e.message);
+    }
+  };
+
+  const downloadPdf = () => {
+    if (!pdfPreviewUrl) return;
+    const link = document.createElement('a');
+    link.href = pdfPreviewUrl;
+    link.download = `quotation_${jobCardNumber || 'draft'}_${Date.now()}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const closePdfPreview = () => {
+    if (pdfPreviewUrl) {
+      URL.revokeObjectURL(pdfPreviewUrl);
+      setPdfPreviewUrl(null);
     }
   };
 
@@ -706,6 +736,51 @@ const Dashboard = () => {
           </div>
         </div>
       </div>
+
+      {/* PDF Preview Modal - in-app viewer (avoids popup blocker issues entirely) */}
+      {pdfPreviewUrl && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4"
+          onClick={closePdfPreview}
+          data-testid="pdf-preview-modal"
+        >
+          <div
+            className="bg-white w-full max-w-5xl h-[90vh] rounded-sm flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-3 border-b border-neutral-200">
+              <h3 className="text-lg font-semibold text-neutral-900" style={{ fontFamily: 'Outfit, sans-serif' }}>
+                Quotation Preview
+              </h3>
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={downloadPdf}
+                  className="bg-neutral-950 text-white hover:bg-neutral-800 rounded-sm"
+                  size="sm"
+                  data-testid="download-pdf-button"
+                >
+                  Download PDF
+                </Button>
+                <Button
+                  onClick={closePdfPreview}
+                  variant="outline"
+                  size="sm"
+                  className="rounded-sm border-neutral-900 text-neutral-900 hover:bg-neutral-100"
+                  data-testid="close-pdf-preview-button"
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+            <iframe
+              src={pdfPreviewUrl}
+              title="Quotation PDF Preview"
+              className="flex-1 w-full border-0"
+              data-testid="pdf-preview-iframe"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
