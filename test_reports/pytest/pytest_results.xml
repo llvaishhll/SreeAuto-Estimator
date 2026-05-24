@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="8" time="2.514" timestamp="2026-05-24T06:20:30.063710+00:00" hostname="agent-env-342653eb-0315-4846-8df7-d912b39ef2ba"><testcase classname="backend.tests.test_app.TestAuth" name="test_login_success" time="0.566" /><testcase classname="backend.tests.test_app.TestAuth" name="test_login_invalid" time="0.365" /><testcase classname="backend.tests.test_app.TestAuth" name="test_me" time="0.337" /><testcase classname="backend.tests.test_app.TestAuth" name="test_register_new_user" time="0.363"><failure message="AssertionError: assert 'test_user_17...3631@test.com' == 'TEST_user_17...3631@test.com'&#10;  &#10;  - TEST_user_1779603631@test.com&#10;  ? ^^^^&#10;  + test_user_1779603631@test.com&#10;  ? ^^^^">backend/tests/test_app.py:52: in test_register_new_user
+    assert r.json()["email"] == email
+E   AssertionError: assert 'test_user_17...3631@test.com' == 'TEST_user_17...3631@test.com'
+E     
+E     - TEST_user_1779603631@test.com
+E     ? ^^^^
+E     + test_user_1779603631@test.com
+E     ? ^^^^</failure></testcase><testcase classname="backend.tests.test_app.TestAuth" name="test_register_duplicate" time="0.058" /><testcase classname="backend.tests.test_app.TestAuth" name="test_unauthenticated_me" time="0.219" /><testcase classname="backend.tests.test_app.TestQuotations" name="test_create_get_delete" time="0.295" /><testcase classname="backend.tests.test_app.TestQuotations" name="test_quotations_require_auth" time="0.156" /></testsuite></testsuites>
