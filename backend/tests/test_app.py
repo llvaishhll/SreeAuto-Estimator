@@ -49,7 +49,7 @@ class TestAuth:
         email = f"TEST_user_{int(time.time())}@test.com"
         r = s.post(f"{BASE_URL}/api/auth/register", json={"email": email, "password": "pass1234", "name": "Test User"})
         assert r.status_code == 200, r.text
-        assert r.json()["email"] == email
+        assert r.json()["email"] == email.lower()
 
     def test_register_duplicate(self, session):
         r = session.post(f"{BASE_URL}/api/auth/register", json={"email": ADMIN_EMAIL, "password": "x", "name": "x"})

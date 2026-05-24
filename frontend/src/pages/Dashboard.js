@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select';
-import { Trash2, Plus, FileText, LogOut, FolderOpen } from 'lucide-react';
+import { Trash2, Plus, FileText, LogOut, FolderOpen, Settings as SettingsIcon } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import axios from 'axios';
 
@@ -24,6 +24,9 @@ const Dashboard = () => {
   const [vehicleModel, setVehicleModel] = useState('');
   const [jobCardNumber, setJobCardNumber] = useState('');
 
+  // Pricing settings (loaded from backend)
+  const [pricingSettings, setPricingSettings] = useState(null);
+
   // Line items
   const [lineItems, setLineItems] = useState([{
     id: Date.now(),
@@ -35,45 +38,58 @@ const Dashboard = () => {
     line_total: 0
   }]);
 
-  // Calculate unit price based on business rules
+  // Fetch pricing settings on mount
+  useEffect(() => {
+    const fetchPricing = async () => {
+      try {
+        const { data } = await axios.get(
+          `${process.env.REACT_APP_BACKEND_URL}/api/settings/pricing`,
+          { withCredentials: true }
+        );
+        setPricingSettings(data);
+      } catch (error) {
+        console.error('Failed to load pricing settings:', error);
+      }
+    };
+    fetchPricing();
+  }, []);
+
+  // Calculate unit price based on business rules (using dynamic pricing settings)
   const calculateUnitPrice = (itemType, costOrHours, quantity) => {
+    if (!pricingSettings) return 0;
     let unitPrice = 0;
+    const cost = parseFloat(costOrHours) || 0;
+    const qty = parseFloat(quantity) || 0;
 
     switch (itemType) {
       case 'Diagnostic/Software':
-        unitPrice = costOrHours * 300;
+        unitPrice = cost * pricingSettings.diagnostic_rate;
         break;
 
-      case 'Labor':
-        const totalHours = costOrHours * quantity;
-        if (totalHours <= 5.0) {
-          unitPrice = costOrHours * 200;
-        } else if (totalHours <= 10.0) {
-          unitPrice = costOrHours * 180;
-        } else {
-          unitPrice = costOrHours * 150;
-        }
+      case 'Labor': {
+        const totalHours = cost * qty;
+        const tier = pricingSettings.labor_tiers.find(t =>
+          totalHours >= t.min_hours && (t.max_hours === null || totalHours <= t.max_hours)
+        );
+        const rate = tier ? tier.rate : 0;
+        unitPrice = cost * rate;
         break;
+      }
 
-      case 'Standard Part':
-        if (costOrHours <= 50) {
-          unitPrice = costOrHours * 3.0;
-        } else if (costOrHours <= 200) {
-          unitPrice = costOrHours * 2.2;
-        } else if (costOrHours <= 500) {
-          unitPrice = costOrHours * 1.8;
-        } else if (costOrHours <= 1500) {
-          unitPrice = costOrHours * 1.5;
-        } else if (costOrHours <= 4000) {
-          unitPrice = costOrHours * 1.35;
-        } else {
-          unitPrice = costOrHours * 1.25;
-        }
+      case 'Standard Part': {
+        const tier = pricingSettings.standard_part_tiers.find(t =>
+          cost >= t.min_cost && (t.max_cost === null || cost <= t.max_cost)
+        );
+        const multiplier = tier ? tier.multiplier : 1;
+        unitPrice = cost * multiplier;
         break;
+      }
 
-      case 'High-Visibility Part':
-        unitPrice = costOrHours / 0.88;
+      case 'High-Visibility Part': {
+        const gp = pricingSettings.high_visibility_gp_percentage / 100;
+        unitPrice = gp < 1 ? cost / (1 - gp) : cost;
         break;
+      }
 
       default:
         unitPrice = 0;
@@ -81,6 +97,20 @@ const Dashboard = () => {
 
     return parseFloat(unitPrice.toFixed(2));
   };
+
+  // Recalculate all line items when pricing settings load or change
+  useEffect(() => {
+    if (!pricingSettings) return;
+    setLineItems(items => items.map(item => {
+      const unitPrice = calculateUnitPrice(item.item_type, item.cost_or_hours, item.quantity);
+      return {
+        ...item,
+        unit_price: unitPrice,
+        line_total: unitPrice * (parseFloat(item.quantity) || 0),
+      };
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricingSettings]);
 
   // Update line item calculations
   const updateLineItem = (id, field, value) => {
@@ -272,6 +302,17 @@ const Dashboard = () => {
           </h1>
           <div className="flex items-center gap-4">
             <span className="text-sm text-neutral-600">Welcome, {user?.name}</span>
+            {user?.role === 'admin' && (
+              <Button
+                onClick={() => navigate('/settings')}
+                variant="outline"
+                className="rounded-sm border-neutral-900 text-neutral-900 hover:bg-neutral-100"
+                data-testid="settings-button"
+              >
+                <SettingsIcon className="w-4 h-4 mr-2" />
+                Pricing Settings
+              </Button>
+            )}
             <Button
               onClick={() => navigate('/quotations')}
               variant="outline"

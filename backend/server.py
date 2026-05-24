@@ -197,8 +197,8 @@ async def register(request: RegisterRequest, response: Response):
     access_token = create_access_token(user_id, email)
     refresh_token = create_refresh_token(user_id)
     
-    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=900, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
+    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=True, samesite="lax", max_age=900, path="/")
+    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=True, samesite="lax", max_age=604800, path="/")
     
     return {
         "_id": user_id,
@@ -226,8 +226,8 @@ async def login(request: LoginRequest, response: Response, req: Request):
     access_token = create_access_token(user_id, email)
     refresh_token = create_refresh_token(user_id)
     
-    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=900, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
+    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=True, samesite="lax", max_age=900, path="/")
+    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=True, samesite="lax", max_age=604800, path="/")
     
     return {
         "_id": user_id,
@@ -262,7 +262,7 @@ async def refresh(request: Request, response: Response):
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
         access_token = create_access_token(user_id, user["email"])
-        response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=900, path="/")
+        response.set_cookie(key="access_token", value=access_token, httponly=True, secure=True, samesite="lax", max_age=900, path="/")
         return {"message": "Token refreshed"}
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Refresh token expired")
@@ -332,12 +332,11 @@ async def create_quotation(quotation: QuotationCreate, request: Request):
 async def get_quotations(request: Request):
     user = await get_current_user(request)
     
-    quotations = await db.quotations.find({"user_id": user["_id"]}, {"_id": 0}).to_list(1000)
+    quotations = await db.quotations.find({"user_id": user["_id"]}).to_list(1000)
     
     for quot in quotations:
-        if "_id" in quot:
-            quot["id"] = str(quot["_id"])
-            quot.pop("_id")
+        quot["id"] = str(quot["_id"])
+        quot.pop("_id", None)
     
     return quotations
 
@@ -403,6 +402,82 @@ async def delete_quotation(quotation_id: str, request: Request):
     
     return {"message": "Quotation deleted successfully"}
 
+# ============ PRICING SETTINGS ROUTES ============
+
+class LaborTier(BaseModel):
+    min_hours: float
+    max_hours: Optional[float] = None  # None means no upper limit
+    rate: float
+
+class PartTier(BaseModel):
+    min_cost: float
+    max_cost: Optional[float] = None  # None means no upper limit
+    multiplier: float
+
+class PricingSettings(BaseModel):
+    diagnostic_rate: float
+    labor_tiers: List[LaborTier]
+    standard_part_tiers: List[PartTier]
+    high_visibility_gp_percentage: float  # 12 means 12%
+
+DEFAULT_PRICING = {
+    "diagnostic_rate": 300.0,
+    "labor_tiers": [
+        {"min_hours": 0.0, "max_hours": 5.0, "rate": 200.0},
+        {"min_hours": 5.1, "max_hours": 10.0, "rate": 180.0},
+        {"min_hours": 10.1, "max_hours": None, "rate": 150.0},
+    ],
+    "standard_part_tiers": [
+        {"min_cost": 0.0, "max_cost": 50.0, "multiplier": 3.0},
+        {"min_cost": 51.0, "max_cost": 200.0, "multiplier": 2.2},
+        {"min_cost": 201.0, "max_cost": 500.0, "multiplier": 1.8},
+        {"min_cost": 510.0, "max_cost": 1500.0, "multiplier": 1.5},
+        {"min_cost": 1501.0, "max_cost": 4000.0, "multiplier": 1.35},
+        {"min_cost": 4001.0, "max_cost": None, "multiplier": 1.25},
+    ],
+    "high_visibility_gp_percentage": 12.0,
+}
+
+@api_router.get("/settings/pricing")
+async def get_pricing_settings(request: Request):
+    # Any logged-in user can read
+    await get_current_user(request)
+    settings = await db.pricing_settings.find_one({"_id": "global"})
+    if not settings:
+        # Seed defaults
+        doc = {"_id": "global", **DEFAULT_PRICING}
+        await db.pricing_settings.insert_one(doc)
+        settings = doc
+    settings.pop("_id", None)
+    return settings
+
+@api_router.put("/settings/pricing")
+async def update_pricing_settings(settings: PricingSettings, request: Request):
+    user = await get_current_user(request)
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Only admin can update pricing settings")
+    
+    update_data = settings.model_dump()
+    await db.pricing_settings.update_one(
+        {"_id": "global"},
+        {"$set": update_data},
+        upsert=True
+    )
+    return update_data
+
+@api_router.post("/settings/pricing/reset")
+async def reset_pricing_settings(request: Request):
+    user = await get_current_user(request)
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Only admin can reset pricing settings")
+    
+    await db.pricing_settings.update_one(
+        {"_id": "global"},
+        {"$set": DEFAULT_PRICING},
+        upsert=True
+    )
+    return DEFAULT_PRICING
+
 # Include the router in the main app
 app.include_router(api_router)
 
@@ -451,6 +526,13 @@ async def startup_event():
     await db.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
     await db.login_attempts.create_index("identifier")
     logger.info("Database indexes created")
+    
+    # Seed default pricing settings
+    existing_pricing = await db.pricing_settings.find_one({"_id": "global"})
+    if not existing_pricing:
+        doc = {"_id": "global", **DEFAULT_PRICING}
+        await db.pricing_settings.insert_one(doc)
+        logger.info("Default pricing settings seeded")
     
     # Write test credentials
     os.makedirs("/app/memory", exist_ok=True)
