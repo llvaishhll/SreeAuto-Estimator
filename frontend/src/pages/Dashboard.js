@@ -299,9 +299,11 @@ const Dashboard = () => {
   };
 
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState(null);
+  const [pdfDoc, setPdfDoc] = useState(null);
+  const [showPreview, setShowPreview] = useState(false);
 
-  // Export to PDF (opens in new tab; uses branding from pricing settings; hides cost & internal notes)
-  const exportToPDF = (forceInlinePreview = false) => {
+  // Build the jsPDF document (used for both preview download and quick download)
+  const buildPdfDocument = () => {
     const doc = new jsPDF();
     const shopName = pricingSettings?.shop_name || 'Sree Auto Estimator';
     const logo = pricingSettings?.logo_base64 || '';
@@ -310,10 +312,8 @@ const Dashboard = () => {
 
     let topY = 15;
 
-    // Logo (optional)
     if (logo) {
       try {
-        // Detect image format from data URL
         const fmt = logo.includes('image/png') ? 'PNG' : 'JPEG';
         doc.addImage(logo, fmt, 14, 10, 28, 28);
         topY = 18;
@@ -322,7 +322,6 @@ const Dashboard = () => {
       }
     }
 
-    // Shop name + Quotation title
     doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
     doc.text(shopName, 105, topY, { align: 'center' });
@@ -330,7 +329,6 @@ const Dashboard = () => {
     doc.setFont('helvetica', 'normal');
     doc.text('SERVICE QUOTATION', 105, topY + 8, { align: 'center' });
 
-    // Customer Details
     let yPos = 50;
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
@@ -343,7 +341,6 @@ const Dashboard = () => {
     doc.text(`Job Card #: ${jobCardNumber}`, 14, yPos); yPos += 6;
     doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, yPos); yPos += 10;
 
-    // Line Items Table Header
     const tableStartY = yPos;
     doc.setFont('helvetica', 'bold');
     doc.text('Description', 14, tableStartY);
@@ -357,10 +354,7 @@ const Dashboard = () => {
     yPos = tableStartY + 8;
     doc.setFont('helvetica', 'normal');
     lineItems.forEach(item => {
-      if (yPos > 250) {
-        doc.addPage();
-        yPos = 20;
-      }
+      if (yPos > 250) { doc.addPage(); yPos = 20; }
       const desc = (item.description || '—').substring(0, 45);
       doc.text(desc, 14, yPos);
       doc.text(item.item_type.substring(0, 18), 100, yPos);
@@ -370,7 +364,6 @@ const Dashboard = () => {
       yPos += 7;
     });
 
-    // Totals
     yPos += 3;
     doc.line(14, yPos, 196, yPos);
     yPos += 7;
@@ -384,7 +377,6 @@ const Dashboard = () => {
     doc.text(`${totals.grand_total.toFixed(2)} AED`, 196, yPos, { align: 'right' });
     yPos += 12;
 
-    // Terms & Conditions
     if (terms) {
       if (yPos > 230) { doc.addPage(); yPos = 20; }
       doc.setFontSize(10);
@@ -400,49 +392,34 @@ const Dashboard = () => {
       });
     }
 
-    // Footer
     doc.setFontSize(9);
     doc.setFont('helvetica', 'italic');
     doc.text(footerNote, 105, 287, { align: 'center' });
 
-    try {
-      const pdfBlob = doc.output('blob');
-      const blobUrl = URL.createObjectURL(pdfBlob);
+    return doc;
+  };
 
-      if (forceInlinePreview) {
-        // Show in modal directly
-        setPdfPreviewUrl(blobUrl);
-        return;
-      }
-
-      // Try opening in a new tab via anchor click (NOT blocked by Chrome popup blocker)
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      // ALSO open inline preview as backup (in case Chrome blocked new tab in iframe)
-      setPdfPreviewUrl(blobUrl);
-    } catch (e) {
-      console.error('PDF export error:', e);
-      alert('Failed to export PDF: ' + e.message);
-    }
+  // Show preview modal (HTML rendering) + prepare PDF doc for download
+  const exportToPDF = () => {
+    const doc = buildPdfDocument();
+    setPdfDoc(doc);
+    setShowPreview(true);
   };
 
   const downloadPdf = () => {
-    if (!pdfPreviewUrl) return;
-    const link = document.createElement('a');
-    link.href = pdfPreviewUrl;
-    link.download = `quotation_${jobCardNumber || 'draft'}_${Date.now()}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (!pdfDoc) return;
+    const filename = `quotation_${jobCardNumber || 'draft'}_${Date.now()}.pdf`;
+    pdfDoc.save(filename);
+  };
+
+  const printPreview = () => {
+    // Open print dialog for the preview area (user can save as PDF natively)
+    window.print();
   };
 
   const closePdfPreview = () => {
+    setShowPreview(false);
+    setPdfDoc(null);
     if (pdfPreviewUrl) {
       URL.revokeObjectURL(pdfPreviewUrl);
       setPdfPreviewUrl(null);
@@ -737,22 +714,31 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* PDF Preview Modal - in-app viewer (avoids popup blocker issues entirely) */}
-      {pdfPreviewUrl && (
+      {/* PDF Preview Modal - in-app HTML viewer (no iframe/blob, works in sandboxed environments) */}
+      {showPreview && (
         <div
           className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4"
           onClick={closePdfPreview}
           data-testid="pdf-preview-modal"
         >
           <div
-            className="bg-white w-full max-w-5xl h-[90vh] rounded-sm flex flex-col"
+            className="bg-white w-full max-w-4xl h-[90vh] rounded-sm flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-6 py-3 border-b border-neutral-200">
+            <div className="flex items-center justify-between px-6 py-3 border-b border-neutral-200 no-print">
               <h3 className="text-lg font-semibold text-neutral-900" style={{ fontFamily: 'Outfit, sans-serif' }}>
                 Quotation Preview
               </h3>
               <div className="flex items-center gap-2">
+                <Button
+                  onClick={printPreview}
+                  variant="outline"
+                  size="sm"
+                  className="rounded-sm border-neutral-900 text-neutral-900 hover:bg-neutral-100"
+                  data-testid="print-preview-button"
+                >
+                  Print
+                </Button>
                 <Button
                   onClick={downloadPdf}
                   className="bg-neutral-950 text-white hover:bg-neutral-800 rounded-sm"
@@ -772,12 +758,89 @@ const Dashboard = () => {
                 </Button>
               </div>
             </div>
-            <iframe
-              src={pdfPreviewUrl}
-              title="Quotation PDF Preview"
-              className="flex-1 w-full border-0"
-              data-testid="pdf-preview-iframe"
-            />
+
+            {/* HTML rendering of the quotation (mirrors PDF design) */}
+            <div className="flex-1 overflow-auto bg-neutral-100 p-6 print-area" data-testid="pdf-preview-content">
+              <div className="bg-white shadow-md mx-auto p-10" style={{ maxWidth: '794px', minHeight: '1000px' }}>
+                {/* Header */}
+                <div className="flex items-start justify-between border-b-2 border-neutral-900 pb-4 mb-6">
+                  <div className="flex items-center gap-4">
+                    {pricingSettings?.logo_base64 && (
+                      <img src={pricingSettings.logo_base64} alt="Logo" className="h-16 w-16 object-contain" />
+                    )}
+                    <div>
+                      <h1 className="text-2xl font-bold tracking-tight text-neutral-950" style={{ fontFamily: 'Outfit, sans-serif' }}>
+                        {pricingSettings?.shop_name || 'Sree Auto Estimator'}
+                      </h1>
+                      <p className="text-sm text-neutral-600 uppercase tracking-wider mt-1">Service Quotation</p>
+                    </div>
+                  </div>
+                  <div className="text-right text-sm text-neutral-700">
+                    <p><strong>Date:</strong> {new Date().toLocaleDateString()}</p>
+                    <p><strong>Job Card #:</strong> {jobCardNumber || '—'}</p>
+                  </div>
+                </div>
+
+                {/* Customer info */}
+                <div className="mb-6">
+                  <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 mb-2">Bill To</h2>
+                  <p className="text-base font-semibold text-neutral-900">{customerName || '—'}</p>
+                  <p className="text-sm text-neutral-700">Vehicle: {vehicleModel || '—'}</p>
+                </div>
+
+                {/* Line items table */}
+                <table className="w-full border-collapse mb-6">
+                  <thead>
+                    <tr className="border-b-2 border-neutral-900">
+                      <th className="text-left text-xs font-semibold uppercase tracking-wider text-neutral-700 py-2">Description</th>
+                      <th className="text-left text-xs font-semibold uppercase tracking-wider text-neutral-700 py-2">Type</th>
+                      <th className="text-right text-xs font-semibold uppercase tracking-wider text-neutral-700 py-2">Qty</th>
+                      <th className="text-right text-xs font-semibold uppercase tracking-wider text-neutral-700 py-2">Unit Price</th>
+                      <th className="text-right text-xs font-semibold uppercase tracking-wider text-neutral-700 py-2">Total (AED)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lineItems.map((item, idx) => (
+                      <tr key={idx} className="border-b border-neutral-200">
+                        <td className="py-2 text-sm text-neutral-900">{item.description || '—'}</td>
+                        <td className="py-2 text-sm text-neutral-700">{item.item_type}</td>
+                        <td className="py-2 text-sm text-neutral-900 text-right">{item.quantity}</td>
+                        <td className="py-2 text-sm text-neutral-900 text-right">{item.unit_price.toFixed(2)}</td>
+                        <td className="py-2 text-sm font-semibold text-neutral-900 text-right">{item.line_total.toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {/* Totals */}
+                <div className="flex justify-end mb-8">
+                  <div className="w-72">
+                    <div className="flex justify-between py-1 text-sm text-neutral-700">
+                      <span>Subtotal</span><span>{totals.subtotal.toFixed(2)} AED</span>
+                    </div>
+                    <div className="flex justify-between py-1 text-sm text-neutral-700 border-b border-neutral-200">
+                      <span>VAT (5%)</span><span>{totals.vat.toFixed(2)} AED</span>
+                    </div>
+                    <div className="flex justify-between py-2 text-base font-bold text-neutral-950">
+                      <span>Grand Total</span><span>{totals.grand_total.toFixed(2)} AED</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Terms & Conditions */}
+                {pricingSettings?.terms_and_conditions && (
+                  <div className="border-t border-neutral-200 pt-4 mb-6">
+                    <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 mb-2">Terms & Conditions</h3>
+                    <pre className="text-xs text-neutral-700 whitespace-pre-wrap font-sans leading-relaxed">{pricingSettings.terms_and_conditions}</pre>
+                  </div>
+                )}
+
+                {/* Footer */}
+                <div className="text-center text-xs italic text-neutral-500 border-t border-neutral-200 pt-4">
+                  {pricingSettings?.footer_note || 'Thank you for choosing our service'}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
