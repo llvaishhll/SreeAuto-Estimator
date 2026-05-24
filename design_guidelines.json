@@ -1,0 +1,66 @@
+{
+  "theme": "Light",
+  "archetype": "Archetype 4 (Swiss & High-Contrast)",
+  "emotional_tone": "Authoritative, objective, functional, precision engineering, high-end automotive",
+  "typography": {
+    "font_family_headings": "Outfit, sans-serif",
+    "font_family_body": "Inter, sans-serif",
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl font-black tracking-tighter text-neutral-950",
+      "h2": "text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900",
+      "h3": "text-xl sm:text-2xl font-semibold tracking-tight text-neutral-900",
+      "h4": "text-lg sm:text-xl font-medium text-neutral-900",
+      "body": "text-base font-normal leading-relaxed text-neutral-800",
+      "labels_overlines": "text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500"
+    }
+  },
+  "color_palette": {
+    "background": "#FFFFFF",
+    "surface": "#F4F4F5",
+    "border": "#E4E4E7",
+    "text_primary": "#0A0A0A",
+    "text_secondary": "#52525B",
+    "primary": "#0056B3",
+    "primary_hover": "#004494",
+    "accent_red": "#E63946",
+    "success": "#2E7D32"
+  },
+  "layout_and_spacing": {
+    "philosophy": "Mode B: 'Control Room' Grid. Density, Data Correlation, Scanability. Optical alignment over geometrical.",
+    "container": "w-full max-w-[1400px] mx-auto p-4 md:p-8",
+    "border_radius": "rounded-sm",
+    "surface_strategy": "Grid Borders (Technical Look). Expose the skeleton. Flat backgrounds with 1px sharp borders. No soft shadows. Use sharp inner contrasts.",
+    "spacing_scale": "p-1, p-2, p-4, p-6, p-8, p-12, p-16"
+  },
+  "component_instructions": {
+    "header": "Solid background with a hard bottom border (border-b border-border). Sticky top, z-50. Include app title 'Precision Auto Estimator', customer details input fields, and job card.",
+    "table": "Dense, grid-border style. 1px borders between rows and columns (border-collapse, border-border). Header row must be distinct (e.g., bg-neutral-100 uppercase text-xs tracking-wider).",
+    "inputs": "Shadcn UI inputs. Sharp edges (rounded-none or rounded-sm). Focus state: focus:ring-2 focus:ring-primary focus:border-transparent. Explicit hover state.",
+    "buttons": "Primary CTA must be high contrast (bg-neutral-950 text-white). Sharp edges. Explicit hover state: hover:bg-primary hover:text-white. Action icons (delete) should be subtle but visible on hover.",
+    "summary_section": "Bento-style grid at the bottom right. Separate sub-widgets for Total Labor, Total Parts, Subtotal, VAT, Grand Total, and Expected GP%. GP% should use a large, high-contrast font.",
+    "pdf_export_button": "Prominent placement near the summary section. Use a distinct outline or secondary styling (border-2 border-neutral-900 text-neutral-900 hover:bg-neutral-100)."
+  },
+  "business_logic_instructions": {
+    "diagnostic_software": "Rate: 300 AED/hr. Multiply hours directly.",
+    "labor": "0-5 hrs: 200 AED/hr. 5.1-10 hrs: 180 AED/hr. 10.1+ hrs: 150 AED/hr. (Apply to total quantity of hours for that line item)",
+    "standard_part": "Cost 0-50: x3.0. 51-200: x2.2. 201-500: x1.8. 510-1500: x1.5. 1501-4000: x1.35. 4001+: x1.25.",
+    "high_visibility_part": "Cost / 0.88 (or * 1.136). Fixed 12% GP."
+  },
+  "media": {
+    "login_hero": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/ad401171-72d7-49ee-a359-4b98045070e9/images/d0212d4df9810eb9d9b829def9e03ad6c8e5bd3d0355e4798d86c32e5af1ed28.png",
+      "description": "High-end European car repair garage cinematic shot for the login page background or side panel.",
+      "category": "hero"
+    }
+  },
+  "motion_and_interactions": {
+    "hover_states": "All interactive elements must explicitly define hover colors.",
+    "transitions": "Use specific properties: transition-colors duration-200 ease-in-out.",
+    "table_rows": "Subtle background color change on hover (hover:bg-neutral-50)."
+  },
+  "accessibility": {
+    "testing": "All interactive and key informational elements MUST include a data-testid attribute (e.g., data-testid='add-row-button', data-testid='grand-total-value').",
+    "contrast": "Ensure text meets APCA standards. Avoid muddy gray transparency. Focus states must have higher contrast than default."
+  },
+  "instructions_to_main_agent": "Implement a full React application with Shadcn UI. Use the 'Grid Borders' style for the estimator table to give a highly technical and precise look (Swiss Brutalist inspired). The layout must allow the Service Manager to quickly tab through input fields. Auto-calculation logic must be reactive (use React state/effects). Implement browser-based client-side PDF generation for the quotation. Include a login page utilizing the provided login_hero image. Ensure strict adherence to the Typography hierarchy. IMPORTANT: All UI logic for business rules must exactly match the problem statement. Use data-testids aggressively as requested."
+}
