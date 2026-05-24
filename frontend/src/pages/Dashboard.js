@@ -305,31 +305,31 @@ const Dashboard = () => {
   // Build the jsPDF document (used for both preview download and quick download)
   const buildPdfDocument = () => {
     const doc = new jsPDF();
-    const shopName = pricingSettings?.shop_name || 'Sree Auto Estimator';
     const logo = pricingSettings?.logo_base64 || '';
     const terms = pricingSettings?.terms_and_conditions || '';
     const footerNote = pricingSettings?.footer_note || 'Thank you for choosing our service';
 
-    let topY = 15;
+    let topY = 22;
 
+    // Logo (centered at top) - replaces the shop name text
     if (logo) {
       try {
         const fmt = logo.includes('image/png') ? 'PNG' : 'JPEG';
-        doc.addImage(logo, fmt, 14, 10, 28, 28);
-        topY = 18;
+        // Centered logo, ~40mm wide x 25mm tall
+        doc.addImage(logo, fmt, 85, 10, 40, 25);
+        topY = 42;
       } catch (e) {
         console.warn('Failed to add logo:', e);
       }
     }
 
-    doc.setFontSize(18);
+    // Quotation title
+    doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
-    doc.text(shopName, 105, topY, { align: 'center' });
-    doc.setFontSize(11);
-    doc.setFont('helvetica', 'normal');
-    doc.text('SERVICE QUOTATION', 105, topY + 8, { align: 'center' });
+    doc.text('SERVICE QUOTATION', 105, topY, { align: 'center' });
 
-    let yPos = 50;
+    // Customer Details (no date row)
+    let yPos = topY + 18;
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
     doc.text('Customer Information', 14, yPos);
@@ -338,8 +338,7 @@ const Dashboard = () => {
     doc.setFontSize(10);
     doc.text(`Customer Name: ${customerName}`, 14, yPos); yPos += 6;
     doc.text(`Vehicle: ${vehicleModel}`, 14, yPos); yPos += 6;
-    doc.text(`Job Card #: ${jobCardNumber}`, 14, yPos); yPos += 6;
-    doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, yPos); yPos += 10;
+    doc.text(`Job Card #: ${jobCardNumber}`, 14, yPos); yPos += 10;
 
     const tableStartY = yPos;
     doc.setFont('helvetica', 'bold');
@@ -762,30 +761,37 @@ const Dashboard = () => {
             {/* HTML rendering of the quotation (mirrors PDF design) */}
             <div className="flex-1 overflow-auto bg-neutral-100 p-6 print-area" data-testid="pdf-preview-content">
               <div className="bg-white shadow-md mx-auto p-10" style={{ maxWidth: '794px', minHeight: '1000px' }}>
-                {/* Header */}
-                <div className="flex items-start justify-between border-b-2 border-neutral-900 pb-4 mb-6">
-                  <div className="flex items-center gap-4">
-                    {pricingSettings?.logo_base64 && (
-                      <img src={pricingSettings.logo_base64} alt="Logo" className="h-16 w-16 object-contain" />
-                    )}
-                    <div>
-                      <h1 className="text-2xl font-bold tracking-tight text-neutral-950" style={{ fontFamily: 'Outfit, sans-serif' }}>
-                        {pricingSettings?.shop_name || 'Sree Auto Estimator'}
-                      </h1>
-                      <p className="text-sm text-neutral-600 uppercase tracking-wider mt-1">Service Quotation</p>
+                {/* Header: Logo only (centered) - replaces shop name */}
+                <div className="border-b-2 border-neutral-900 pb-4 mb-6">
+                  {pricingSettings?.logo_base64 ? (
+                    <div className="flex justify-center mb-3">
+                      <img
+                        src={pricingSettings.logo_base64}
+                        alt="Logo"
+                        className="h-24 object-contain"
+                        data-testid="pdf-preview-logo"
+                      />
                     </div>
-                  </div>
-                  <div className="text-right text-sm text-neutral-700">
-                    <p><strong>Date:</strong> {new Date().toLocaleDateString()}</p>
-                    <p><strong>Job Card #:</strong> {jobCardNumber || '—'}</p>
-                  </div>
+                  ) : (
+                    <div className="text-center text-xs uppercase tracking-[0.2em] text-neutral-400 mb-2 italic">
+                      No logo uploaded — add one in Pricing Settings
+                    </div>
+                  )}
+                  <p className="text-center text-sm font-semibold text-neutral-700 uppercase tracking-[0.3em]">
+                    Service Quotation
+                  </p>
                 </div>
 
-                {/* Customer info */}
-                <div className="mb-6">
-                  <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 mb-2">Bill To</h2>
-                  <p className="text-base font-semibold text-neutral-900">{customerName || '—'}</p>
-                  <p className="text-sm text-neutral-700">Vehicle: {vehicleModel || '—'}</p>
+                {/* Customer info (no date) */}
+                <div className="mb-6 flex items-start justify-between">
+                  <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 mb-2">Bill To</h2>
+                    <p className="text-base font-semibold text-neutral-900">{customerName || '—'}</p>
+                    <p className="text-sm text-neutral-700">Vehicle: {vehicleModel || '—'}</p>
+                  </div>
+                  <div className="text-right text-sm text-neutral-700">
+                    <p><strong>Job Card #:</strong> {jobCardNumber || '—'}</p>
+                  </div>
                 </div>
 
                 {/* Line items table */}
