@@ -215,13 +215,11 @@ const Dashboard = () => {
         totalParts += lineTotal;
       }
 
-      // Calculate cost for GP
-      if (item.item_type === 'Labor' || item.item_type === 'Diagnostic/Software') {
-        // For labor, cost is hours * rough internal cost (let's assume 100 AED/hr)
-        totalCost += (item.cost_or_hours || 0) * (item.quantity || 0) * 100;
-      } else {
-        // For parts, cost is the input cost
-        totalCost += (item.cost_or_hours || 0) * (item.quantity || 0);
+      // Cost basis for GP calculation:
+      // Parts: cost = input cost price × quantity (your purchase cost)
+      // Labor/Diagnostic: cost = 0 (billed labor is treated as revenue/margin)
+      if (item.item_type === 'Standard Part' || item.item_type === 'High-Visibility Part') {
+        totalCost += (parseFloat(item.cost_or_hours) || 0) * (parseFloat(item.quantity) || 0);
       }
     });
 
