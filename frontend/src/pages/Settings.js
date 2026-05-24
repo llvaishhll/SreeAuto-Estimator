@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import { ArrowLeft, Plus, Trash2, Save, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Save, RotateCcw, Upload, X } from 'lucide-react';
 import axios from 'axios';
 
 const Settings = () => {
@@ -18,6 +18,12 @@ const Settings = () => {
   const [highVisibilityGp, setHighVisibilityGp] = useState(12);
   const [laborTiers, setLaborTiers] = useState([]);
   const [partTiers, setPartTiers] = useState([]);
+
+  // Branding state
+  const [shopName, setShopName] = useState('Sree Auto Estimator');
+  const [logoBase64, setLogoBase64] = useState('');
+  const [termsAndConditions, setTermsAndConditions] = useState('');
+  const [footerNote, setFooterNote] = useState('');
 
   const isAdmin = user?.role === 'admin';
 
@@ -35,11 +41,33 @@ const Settings = () => {
       setHighVisibilityGp(data.high_visibility_gp_percentage);
       setLaborTiers(data.labor_tiers || []);
       setPartTiers(data.standard_part_tiers || []);
+      setShopName(data.shop_name || 'Sree Auto Estimator');
+      setLogoBase64(data.logo_base64 || '');
+      setTermsAndConditions(data.terms_and_conditions || '');
+      setFooterNote(data.footer_note || '');
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to load settings' });
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLogoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      setMessage({ type: 'error', text: 'Logo file too large. Please use an image under 1MB.' });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setLogoBase64(ev.target.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeLogo = () => {
+    setLogoBase64('');
   };
 
   const addLaborTier = () => {
@@ -89,10 +117,14 @@ const Settings = () => {
           high_visibility_gp_percentage: parseFloat(highVisibilityGp),
           labor_tiers: laborTiers,
           standard_part_tiers: partTiers,
+          shop_name: shopName,
+          logo_base64: logoBase64,
+          terms_and_conditions: termsAndConditions,
+          footer_note: footerNote,
         },
         { withCredentials: true }
       );
-      setMessage({ type: 'success', text: 'Pricing settings saved successfully!' });
+      setMessage({ type: 'success', text: 'Settings saved successfully!' });
     } catch (error) {
       const detail = error.response?.data?.detail || error.message;
       setMessage({ type: 'error', text: typeof detail === 'string' ? detail : 'Failed to save settings' });
@@ -116,7 +148,11 @@ const Settings = () => {
       setHighVisibilityGp(data.high_visibility_gp_percentage);
       setLaborTiers(data.labor_tiers || []);
       setPartTiers(data.standard_part_tiers || []);
-      setMessage({ type: 'success', text: 'Pricing settings reset to defaults' });
+      setShopName(data.shop_name || 'Sree Auto Estimator');
+      setLogoBase64(data.logo_base64 || '');
+      setTermsAndConditions(data.terms_and_conditions || '');
+      setFooterNote(data.footer_note || '');
+      setMessage({ type: 'success', text: 'Settings reset to defaults' });
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to reset settings' });
     } finally {
@@ -174,6 +210,97 @@ const Settings = () => {
             </p>
           </div>
         )}
+
+        {/* Branding Section - Shop Name, Logo, Footer */}
+        <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="branding-section">
+          <h2 className="text-xl font-semibold tracking-tight text-neutral-900 mb-2" style={{ fontFamily: 'Outfit, sans-serif' }}>
+            Document Branding
+          </h2>
+          <p className="text-sm text-neutral-600 mb-4">Shop name and logo that appear on printed/exported customer quotations.</p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <Label className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Shop Name</Label>
+              <Input
+                value={shopName}
+                onChange={(e) => setShopName(e.target.value)}
+                disabled={!isAdmin}
+                className="mt-2 rounded-sm"
+                placeholder="e.g., Sree Auto"
+                data-testid="shop-name-input"
+              />
+
+              <Label className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mt-4 block">Footer Note (shown at bottom of PDF)</Label>
+              <textarea
+                value={footerNote}
+                onChange={(e) => setFooterNote(e.target.value)}
+                disabled={!isAdmin}
+                rows={3}
+                className="mt-2 w-full p-2 border border-neutral-200 rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                placeholder="Thank you for choosing our service"
+                data-testid="footer-note-input"
+              />
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Logo (PNG/JPG, max 1MB)</Label>
+              <div className="mt-2 border border-dashed border-neutral-300 rounded-sm p-4 bg-white">
+                {logoBase64 ? (
+                  <div className="flex flex-col items-center gap-3">
+                    <img src={logoBase64} alt="Logo preview" className="max-h-32 object-contain" data-testid="logo-preview" />
+                    {isAdmin && (
+                      <Button
+                        onClick={removeLogo}
+                        variant="outline"
+                        size="sm"
+                        className="rounded-sm"
+                        data-testid="remove-logo-button"
+                      >
+                        <X className="w-4 h-4 mr-1" /> Remove Logo
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-2 py-6">
+                    <Upload className="w-10 h-10 text-neutral-400" />
+                    <p className="text-sm text-neutral-500">No logo uploaded</p>
+                    {isAdmin && (
+                      <label className="cursor-pointer mt-2">
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/jpg"
+                          onChange={handleLogoUpload}
+                          className="hidden"
+                          data-testid="logo-upload-input"
+                        />
+                        <span className="inline-flex items-center justify-center rounded-sm border-2 border-neutral-900 text-neutral-900 hover:bg-neutral-100 h-9 px-4 text-sm font-medium transition-colors duration-200">
+                          <Upload className="w-4 h-4 mr-2" /> Upload Logo
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Terms & Conditions Section */}
+        <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="terms-section">
+          <h2 className="text-xl font-semibold tracking-tight text-neutral-900 mb-2" style={{ fontFamily: 'Outfit, sans-serif' }}>
+            Terms & Conditions
+          </h2>
+          <p className="text-sm text-neutral-600 mb-4">These will be printed on the customer-facing PDF below the quotation totals.</p>
+          <textarea
+            value={termsAndConditions}
+            onChange={(e) => setTermsAndConditions(e.target.value)}
+            disabled={!isAdmin}
+            rows={8}
+            className="w-full p-3 border border-neutral-200 rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900 font-mono"
+            placeholder="Enter your shop's terms and conditions, warranty info, payment terms, etc..."
+            data-testid="terms-input"
+          />
+        </div>
 
         {/* Labor Tiers - Most prominent (admin's main labor rate config) */}
         <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="labor-tiers-section">

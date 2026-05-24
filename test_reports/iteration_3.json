@@ -1,0 +1,56 @@
+{
+  "summary": "Full backend + frontend regression for 'Sree Auto Estimator' rebrand iteration. Backend 17/17 pytest pass (added 4 new tests covering internal_notes round-trip on POST/GET/PUT and new branding fields shop_name/logo_base64/terms_and_conditions/footer_note migration). All 7 critical UI flows verified end-to-end: rebrand on login + dashboard, internal notes section, edit-existing-quotation deep link (/dashboard?id=xxx) loads data correctly with 'Editing existing quotation' banner + 'Update Quotation' + 'Start New Quotation' buttons, Settings page has Branding/Terms/Labor/Parts/HighVis/Diagnostic sections, default T&C is seeded ('warranty', 'valid for 30 days'), shop name input pre-filled with 'Sree Auto Estimator', PDF export opens in a NEW TAB (verified context.pages went 1 -> 2). No critical bugs found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_app.py",
+    "/app/backend/tests/test_pricing_settings.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL (low priority): Add data-testid='edit-quotation' to the pencil/edit button in /quotations table rows (review_request mentioned it but selector resolved 0 elements; tests used fallback `table tbody tr button` to reach it).",
+    "OPTIONAL (low priority): Add data-testid='internal-notes-section' to the amber Internal Notes container on Dashboard (review_request mentioned it; functionality works visually but testid not present)."
+  ],
+  "critical_code_review_comments": [
+    "PricingSettings PUT replaces the entire document via $set with all keys including optional ones; if a future client sends partial payload it would wipe non-included fields. Consider model_dump(exclude_unset=True) on PUT or split into PATCH semantics.",
+    "Startup migration only adds MISSING fields; if a key exists but is None/invalid, it is preserved. Acceptable but worth a comment.",
+    "Internal-notes section on Dashboard.js lacks data-testid='internal-notes-section' despite being referenced in review_request files_of_reference; minor testability gap.",
+    "Quotations.js edit button likely uses an icon-only button without data-testid='edit-quotation' (could not be located by that selector). Add for testability.",
+    "Server-side internal_notes update via PUT works and persists; defaulting to '' on create is correct."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_app.py (added internal_notes round-trip + default-empty tests)",
+    "/app/backend/tests/test_pricing_settings.py (added branding-field presence + Sree defaults + PUT/reset coverage for branding)"
+  ],
+  "success_rate": {"backend": "100% (17/17)", "frontend": "100% all targeted flows verified"},
+  "test_credentials": "admin@precisionauto.com / admin123 (works; cookie httponly+secure)",
+  "seed_data_creation": "Created during tests: TEST_user_{ts} regular users (via /api/auth/register), TEST_E2E_Customer + TEST_PDF_Customer quotations via UI. Some test quotations remain in DB from this and previous iterations - non-blocking. Tests in test_app.py self-clean their own quotations via DELETE.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend: 17 pytest tests in /app/backend/tests (test_app.py + test_pricing_settings.py). Run with: cd /app && export REACT_APP_BACKEND_URL=$(grep REACT_APP_BACKEND_URL frontend/.env | cut -d= -f2) && python -m pytest backend/tests/ -v. Frontend verified: 1) Login + Dashboard both show 'Sree Auto Estimator' (not Precision Auto). 2) Dashboard has Internal Notes section with amber bg and 'NOT SHOWN IN CUSTOMER PDF' label (textarea is first textarea on page). 3) Edit-existing flow: /quotations table row has a pencil button (no data-testid) -> click navigates to /dashboard?id=<mongoId> -> after ~3s loadQuotation populates customer/vehicle/job_card/line items/internal_notes -> blue banner 'Editing existing quotation - changes will update the saved record.' appears with 'Start New Quotation' button on the right -> green save button text changes from 'Save Quotation' to 'Update Quotation'. 4) Settings page (/settings) admin view shows 6 sections in order: Document Branding (shop name input pre-filled 'Sree Auto Estimator', footer note textarea, logo upload area with 'No logo uploaded' + 'Upload Logo' button), Terms & Conditions (textarea seeded with 5 numbered T&C lines incl. warranty/30 days), Labor Rates grid, Parts grid, High-Vis %, Diagnostic. 5) PDF export uses window.open(blob) - opens a new browser tab (verified by page.context.expect_page() catching new page). 6) Default DEFAULT_PRICING in server.py has shop_name='Sree Auto Estimator', logo_base64='', terms_and_conditions seeded with realistic T&C, footer_note='Thank you for choosing Sree Auto. Specialists in BMW & MINI service.'",
+  "verified_flows": [
+    "Login redirect -> /dashboard with 'Sree Auto Estimator' branding",
+    "Internal Notes section visible (amber, NOT SHOWN IN CUSTOMER PDF label)",
+    "Save quotation with internal_notes -> appears in /quotations list",
+    "Edit pencil in /quotations -> /dashboard?id=xxx loads data after ~3s",
+    "Edit mode shows banner + 'Update Quotation' + 'Start New Quotation' buttons",
+    "Update flow updates existing record (verified via backend PUT round-trip test)",
+    "Settings page renders all 6 sections incl. new Branding + T&C",
+    "Default T&C seeded ('warranty', 'valid for 30 days')",
+    "Shop name pre-filled with 'Sree Auto Estimator'",
+    "Export to PDF opens NEW TAB (page.context.pages 1->2)",
+    "Backend GET /api/settings/pricing returns all 4 new fields (shop_name/logo_base64/terms_and_conditions/footer_note)",
+    "Backend PUT /api/settings/pricing persists branding fields; non-admin gets 403",
+    "Backend reset endpoint restores Sree branding defaults",
+    "POST /api/quotations accepts internal_notes; defaults to '' when absent",
+    "PUT /api/quotations/{id} updates internal_notes without touching other fields",
+    "GET /api/quotations and GET /api/quotations/{id} include internal_notes"
+  ]
+}

@@ -40,7 +40,7 @@ const Login = () => {
         <div className="absolute inset-0 bg-neutral-900/40"></div>
         <div className="relative z-10 p-12 flex flex-col justify-end">
           <h1 className="text-5xl font-black tracking-tighter text-white" style={{ fontFamily: 'Outfit, sans-serif' }}>
-            Precision Auto Estimator
+            Sree Auto Estimator
           </h1>
           <p className="mt-4 text-lg text-white/90" style={{ fontFamily: 'Inter, sans-serif' }}>
             Professional service quotations for BMW & MINI specialists

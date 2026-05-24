@@ -41,8 +41,23 @@ class TestPricingSettings:
         assert "labor_tiers" in data
         assert "standard_part_tiers" in data
         assert "high_visibility_gp_percentage" in data
+        # New branding fields - must be present (migration on startup)
+        assert "shop_name" in data, "shop_name missing in pricing settings"
+        assert "logo_base64" in data, "logo_base64 missing in pricing settings"
+        assert "terms_and_conditions" in data, "terms_and_conditions missing in pricing settings"
+        assert "footer_note" in data, "footer_note missing in pricing settings"
         assert isinstance(data["labor_tiers"], list) and len(data["labor_tiers"]) >= 1
         assert isinstance(data["standard_part_tiers"], list) and len(data["standard_part_tiers"]) >= 1
+
+    def test_defaults_have_sree_branding(self, admin_session):
+        # Reset first to known defaults
+        admin_session.post(f"{BASE_URL}/api/settings/pricing/reset")
+        r = admin_session.get(f"{BASE_URL}/api/settings/pricing")
+        data = r.json()
+        assert data["shop_name"] == "Sree Auto Estimator"
+        assert data["logo_base64"] == ""
+        assert "warranty" in data["terms_and_conditions"].lower() or len(data["terms_and_conditions"]) > 50
+        assert "Sree Auto" in data["footer_note"]
 
     def test_admin_reset_pricing(self, admin_session):
         r = admin_session.post(f"{BASE_URL}/api/settings/pricing/reset")
@@ -63,6 +78,10 @@ class TestPricingSettings:
                 {"min_cost": 0.0, "max_cost": 100.0, "multiplier": 2.5},
                 {"min_cost": 101.0, "max_cost": None, "multiplier": 1.5},
             ],
+            "shop_name": "TEST_Shop",
+            "logo_base64": "data:image/png;base64,iVBORw0KGgo=",
+            "terms_and_conditions": "TEST_T&C content",
+            "footer_note": "TEST_footer",
         }
         r = admin_session.put(f"{BASE_URL}/api/settings/pricing", json=new_settings)
         assert r.status_code == 200, r.text
@@ -70,16 +89,28 @@ class TestPricingSettings:
         assert data["diagnostic_rate"] == 350.0
         assert data["high_visibility_gp_percentage"] == 15.0
         assert len(data["labor_tiers"]) == 2
+        # Branding fields persisted
+        assert data["shop_name"] == "TEST_Shop"
+        assert data["logo_base64"].startswith("data:image/png;base64,")
+        assert data["terms_and_conditions"] == "TEST_T&C content"
+        assert data["footer_note"] == "TEST_footer"
 
         # Verify persistence via GET
         r = admin_session.get(f"{BASE_URL}/api/settings/pricing")
         assert r.status_code == 200
         got = r.json()
         assert got["diagnostic_rate"] == 350.0
-        assert len(got["labor_tiers"]) == 2
+        assert got["shop_name"] == "TEST_Shop"
+        assert got["terms_and_conditions"] == "TEST_T&C content"
+        assert got["footer_note"] == "TEST_footer"
 
         # Reset
         admin_session.post(f"{BASE_URL}/api/settings/pricing/reset")
+        # Verify reset restored defaults including branding
+        r = admin_session.get(f"{BASE_URL}/api/settings/pricing")
+        post = r.json()
+        assert post["shop_name"] == "Sree Auto Estimator"
+        assert post["footer_note"] != "TEST_footer"
 
     def test_non_admin_cannot_update(self, user_session):
         payload = {

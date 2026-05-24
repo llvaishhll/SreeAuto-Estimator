@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -11,18 +11,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select';
-import { Trash2, Plus, FileText, LogOut, FolderOpen, Settings as SettingsIcon } from 'lucide-react';
+import { Trash2, Plus, FileText, LogOut, FolderOpen, Settings as SettingsIcon, FilePlus2 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import axios from 'axios';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const editingId = searchParams.get('id');
 
   // Header fields
   const [customerName, setCustomerName] = useState('');
   const [vehicleModel, setVehicleModel] = useState('');
   const [jobCardNumber, setJobCardNumber] = useState('');
+  const [internalNotes, setInternalNotes] = useState('');
 
   // Fallback default pricing (used until backend settings load, or if API fails)
   const DEFAULT_PRICING = {
@@ -72,6 +75,33 @@ const Dashboard = () => {
     };
     fetchPricing();
   }, []);
+
+  // Load existing quotation when editing (URL ?id=xxx)
+  useEffect(() => {
+    if (!editingId) return;
+    const loadQuotation = async () => {
+      try {
+        const { data } = await axios.get(
+          `${process.env.REACT_APP_BACKEND_URL}/api/quotations/${editingId}`,
+          { withCredentials: true }
+        );
+        setCustomerName(data.customer_name || '');
+        setVehicleModel(data.vehicle_model || '');
+        setJobCardNumber(data.job_card_number || '');
+        setInternalNotes(data.internal_notes || '');
+        if (Array.isArray(data.line_items) && data.line_items.length > 0) {
+          setLineItems(data.line_items.map((item, idx) => ({
+            ...item,
+            id: Date.now() + idx,
+          })));
+        }
+      } catch (error) {
+        console.error('Failed to load quotation for editing:', error);
+        alert('Failed to load quotation: ' + (error.response?.data?.detail || error.message));
+      }
+    };
+    loadQuotation();
+  }, [editingId]);
 
   // Calculate unit price based on business rules (using dynamic pricing settings)
   const calculateUnitPrice = (itemType, costOrHours, quantity) => {
@@ -212,108 +242,183 @@ const Dashboard = () => {
 
   const totals = calculateTotals();
 
-  // Save quotation
+  // Save quotation (create or update)
   const saveQuotation = async () => {
     if (!customerName || !vehicleModel || !jobCardNumber) {
       alert('Please fill in customer details');
       return;
     }
 
+    const payload = {
+      customer_name: customerName,
+      vehicle_model: vehicleModel,
+      job_card_number: jobCardNumber,
+      line_items: lineItems.map(({ id, ...item }) => item),
+      totals: totals,
+      internal_notes: internalNotes,
+    };
+
     try {
-      await axios.post(
-        `${process.env.REACT_APP_BACKEND_URL}/api/quotations`,
-        {
-          customer_name: customerName,
-          vehicle_model: vehicleModel,
-          job_card_number: jobCardNumber,
-          line_items: lineItems.map(({ id, ...item }) => item),
-          totals: totals
-        },
-        { withCredentials: true }
-      );
-      alert('Quotation saved successfully!');
+      if (editingId) {
+        await axios.put(
+          `${process.env.REACT_APP_BACKEND_URL}/api/quotations/${editingId}`,
+          payload,
+          { withCredentials: true }
+        );
+        alert('Quotation updated successfully!');
+      } else {
+        await axios.post(
+          `${process.env.REACT_APP_BACKEND_URL}/api/quotations`,
+          payload,
+          { withCredentials: true }
+        );
+        alert('Quotation saved successfully!');
+      }
     } catch (error) {
       alert('Failed to save quotation: ' + (error.response?.data?.detail || error.message));
     }
   };
 
-  // Export to PDF
+  // Reset form to create a new quotation
+  const newQuotation = () => {
+    if (lineItems.some(i => i.cost_or_hours > 0) || customerName) {
+      if (!window.confirm('Discard current quotation and start a new one?')) return;
+    }
+    setCustomerName('');
+    setVehicleModel('');
+    setJobCardNumber('');
+    setInternalNotes('');
+    setLineItems([{
+      id: Date.now(),
+      item_type: 'Labor',
+      description: '',
+      cost_or_hours: 0,
+      unit_price: 0,
+      quantity: 1,
+      line_total: 0
+    }]);
+    navigate('/dashboard');
+  };
+
+  // Export to PDF (opens in new tab; uses branding from pricing settings; hides cost & internal notes)
   const exportToPDF = () => {
     const doc = new jsPDF();
+    const shopName = pricingSettings?.shop_name || 'Sree Auto Estimator';
+    const logo = pricingSettings?.logo_base64 || '';
+    const terms = pricingSettings?.terms_and_conditions || '';
+    const footerNote = pricingSettings?.footer_note || 'Thank you for choosing our service';
 
-    // Header
-    doc.setFontSize(20);
+    let topY = 15;
+
+    // Logo (optional)
+    if (logo) {
+      try {
+        // Detect image format from data URL
+        const fmt = logo.includes('image/png') ? 'PNG' : 'JPEG';
+        doc.addImage(logo, fmt, 14, 10, 28, 28);
+        topY = 18;
+      } catch (e) {
+        console.warn('Failed to add logo:', e);
+      }
+    }
+
+    // Shop name + Quotation title
+    doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
-    doc.text('SERVICE QUOTATION', 105, 20, { align: 'center' });
-
-    doc.setFontSize(10);
+    doc.text(shopName, 105, topY, { align: 'center' });
+    doc.setFontSize(11);
     doc.setFont('helvetica', 'normal');
-    doc.text('Precision Auto Estimator - BMW & MINI Specialists', 105, 28, { align: 'center' });
+    doc.text('SERVICE QUOTATION', 105, topY + 8, { align: 'center' });
 
     // Customer Details
+    let yPos = 50;
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
-    doc.text('Customer Information', 14, 45);
-
+    doc.text('Customer Information', 14, yPos);
+    yPos += 7;
     doc.setFont('helvetica', 'normal');
-    doc.text(`Customer Name: ${customerName}`, 14, 52);
-    doc.text(`Vehicle: ${vehicleModel}`, 14, 58);
-    doc.text(`Job Card #: ${jobCardNumber}`, 14, 64);
-    doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, 70);
+    doc.setFontSize(10);
+    doc.text(`Customer Name: ${customerName}`, 14, yPos); yPos += 6;
+    doc.text(`Vehicle: ${vehicleModel}`, 14, yPos); yPos += 6;
+    doc.text(`Job Card #: ${jobCardNumber}`, 14, yPos); yPos += 6;
+    doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, yPos); yPos += 10;
 
-    // Line Items Table
-    const startY = 82;
+    // Line Items Table Header
+    const tableStartY = yPos;
     doc.setFont('helvetica', 'bold');
-    doc.text('Description', 14, startY);
-    doc.text('Type', 120, startY);
-    doc.text('Qty', 155, startY);
-    doc.text('Price (AED)', 170, startY);
-    doc.text('Total (AED)', 190, startY, { align: 'right' });
-
+    doc.text('Description', 14, tableStartY);
+    doc.text('Type', 100, tableStartY);
+    doc.text('Qty', 145, tableStartY);
+    doc.text('Price (AED)', 162, tableStartY);
+    doc.text('Total (AED)', 196, tableStartY, { align: 'right' });
     doc.setDrawColor(0, 0, 0);
-    doc.line(14, startY + 2, 196, startY + 2);
+    doc.line(14, tableStartY + 2, 196, tableStartY + 2);
 
-    let yPos = startY + 8;
+    yPos = tableStartY + 8;
     doc.setFont('helvetica', 'normal');
-
     lineItems.forEach(item => {
-      if (yPos > 270) {
+      if (yPos > 250) {
         doc.addPage();
         yPos = 20;
       }
-
-      const desc = item.description.substring(0, 40);
+      const desc = (item.description || '—').substring(0, 45);
       doc.text(desc, 14, yPos);
-      doc.text(item.item_type.substring(0, 15), 120, yPos);
-      doc.text(item.quantity.toString(), 155, yPos);
-      doc.text(item.unit_price.toFixed(2), 170, yPos);
-      doc.text(item.line_total.toFixed(2), 190, yPos, { align: 'right' });
+      doc.text(item.item_type.substring(0, 18), 100, yPos);
+      doc.text(item.quantity.toString(), 145, yPos);
+      doc.text(item.unit_price.toFixed(2), 162, yPos);
+      doc.text(item.line_total.toFixed(2), 196, yPos, { align: 'right' });
       yPos += 7;
     });
 
     // Totals
-    yPos += 5;
+    yPos += 3;
     doc.line(14, yPos, 196, yPos);
-    yPos += 8;
-
+    yPos += 7;
     doc.text('Subtotal:', 140, yPos);
-    doc.text(`${totals.subtotal.toFixed(2)} AED`, 190, yPos, { align: 'right' });
-    yPos += 7;
-
+    doc.text(`${totals.subtotal.toFixed(2)} AED`, 196, yPos, { align: 'right' }); yPos += 6;
     doc.text('VAT (5%):', 140, yPos);
-    doc.text(`${totals.vat.toFixed(2)} AED`, 190, yPos, { align: 'right' });
-    yPos += 7;
-
+    doc.text(`${totals.vat.toFixed(2)} AED`, 196, yPos, { align: 'right' }); yPos += 6;
     doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
     doc.text('Grand Total:', 140, yPos);
-    doc.text(`${totals.grand_total.toFixed(2)} AED`, 190, yPos, { align: 'right' });
+    doc.text(`${totals.grand_total.toFixed(2)} AED`, 196, yPos, { align: 'right' });
+    yPos += 12;
+
+    // Terms & Conditions
+    if (terms) {
+      if (yPos > 230) { doc.addPage(); yPos = 20; }
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Terms & Conditions', 14, yPos); yPos += 6;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      const termsLines = doc.splitTextToSize(terms, 182);
+      termsLines.forEach(line => {
+        if (yPos > 275) { doc.addPage(); yPos = 20; }
+        doc.text(line, 14, yPos);
+        yPos += 5;
+      });
+    }
 
     // Footer
     doc.setFontSize(9);
     doc.setFont('helvetica', 'italic');
-    doc.text('Thank you for choosing our service', 105, 285, { align: 'center' });
+    doc.text(footerNote, 105, 287, { align: 'center' });
 
-    doc.save(`quotation_${jobCardNumber || 'draft'}_${Date.now()}.pdf`);
+    // Open in new tab instead of download (more reliable in preview/iframe)
+    try {
+      const pdfBlob = doc.output('blob');
+      const blobUrl = URL.createObjectURL(pdfBlob);
+      const newWin = window.open(blobUrl, '_blank');
+      if (!newWin) {
+        // Popup blocked - fall back to download
+        doc.save(`quotation_${jobCardNumber || 'draft'}_${Date.now()}.pdf`);
+        alert('PDF opened in download (popup blocker may have prevented opening in new tab).');
+      }
+    } catch (e) {
+      console.error('PDF export error:', e);
+      alert('Failed to export PDF: ' + e.message);
+    }
   };
 
   return (
@@ -322,7 +427,7 @@ const Dashboard = () => {
       <div className="sticky top-0 z-50 bg-white border-b border-neutral-200">
         <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 py-4 flex items-center justify-between">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-950" style={{ fontFamily: 'Outfit, sans-serif' }} data-testid="dashboard-title">
-            Precision Auto Estimator
+            Sree Auto Estimator
           </h1>
           <div className="flex items-center gap-4">
             <span className="text-sm text-neutral-600">Welcome, {user?.name}</span>
@@ -361,6 +466,24 @@ const Dashboard = () => {
 
       {/* Main Content */}
       <div className="w-full max-w-[1400px] mx-auto p-4 md:p-8">
+        {editingId && (
+          <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-sm flex items-center justify-between" data-testid="editing-banner">
+            <p className="text-sm text-blue-900">
+              <strong>Editing existing quotation</strong> &mdash; changes will update the saved record.
+            </p>
+            <Button
+              onClick={newQuotation}
+              size="sm"
+              variant="outline"
+              className="rounded-sm border-blue-900 text-blue-900 hover:bg-blue-100"
+              data-testid="new-quotation-button"
+            >
+              <FilePlus2 className="w-4 h-4 mr-2" />
+              Start New Quotation
+            </Button>
+          </div>
+        )}
+
         {/* Customer Details Section */}
         <div className="bg-neutral-50 border border-neutral-200 p-6 mb-6 rounded-sm" data-testid="customer-details-section">
           <h2 className="text-xl font-semibold tracking-tight text-neutral-900 mb-4" style={{ fontFamily: 'Outfit, sans-serif' }}>
@@ -510,6 +633,25 @@ const Dashboard = () => {
           </div>
         </div>
 
+        {/* Internal Notes Section (hidden from customer PDF) */}
+        <div className="bg-amber-50 border border-amber-200 p-6 mb-6 rounded-sm" data-testid="internal-notes-section">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-lg font-semibold tracking-tight text-amber-900" style={{ fontFamily: 'Outfit, sans-serif' }}>
+              Internal Notes
+            </h2>
+            <span className="text-xs font-semibold uppercase tracking-wider text-amber-700">Not shown in customer PDF</span>
+          </div>
+          <p className="text-sm text-amber-800 mb-3">Use this space for notes from customer interactions, follow-ups, parts to order, technician observations, etc.</p>
+          <textarea
+            value={internalNotes}
+            onChange={(e) => setInternalNotes(e.target.value)}
+            rows={4}
+            className="w-full p-3 border border-amber-300 rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-amber-700 bg-white"
+            placeholder="e.g., Customer mentioned squeaking noise after the brake job. Follow up after 2 weeks. Parts ordered: oil filter #1234."
+            data-testid="internal-notes-input"
+          />
+        </div>
+
         {/* Summary and Actions */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Actions */}
@@ -519,7 +661,7 @@ const Dashboard = () => {
               className="bg-green-700 text-white hover:bg-green-800 rounded-sm h-12 text-base font-semibold transition-colors duration-200"
               data-testid="save-quotation-button"
             >
-              Save Quotation
+              {editingId ? 'Update Quotation' : 'Save Quotation'}
             </Button>
             <Button
               onClick={exportToPDF}

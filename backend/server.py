@@ -149,6 +149,7 @@ class QuotationCreate(BaseModel):
     job_card_number: str
     line_items: List[LineItem]
     totals: QuotationTotals
+    internal_notes: Optional[str] = ""
 
 class QuotationUpdate(BaseModel):
     customer_name: Optional[str] = None
@@ -156,6 +157,7 @@ class QuotationUpdate(BaseModel):
     job_card_number: Optional[str] = None
     line_items: Optional[List[LineItem]] = None
     totals: Optional[QuotationTotals] = None
+    internal_notes: Optional[str] = None
 
 class QuotationResponse(BaseModel):
     id: str
@@ -318,6 +320,7 @@ async def create_quotation(quotation: QuotationCreate, request: Request):
         "job_card_number": quotation.job_card_number,
         "line_items": [item.model_dump() for item in quotation.line_items],
         "totals": quotation.totals.model_dump(),
+        "internal_notes": quotation.internal_notes or "",
         "created_at": datetime.now(timezone.utc),
         "updated_at": datetime.now(timezone.utc)
     }
@@ -419,6 +422,10 @@ class PricingSettings(BaseModel):
     labor_tiers: List[LaborTier]
     standard_part_tiers: List[PartTier]
     high_visibility_gp_percentage: float  # 12 means 12%
+    shop_name: Optional[str] = "Sree Auto Estimator"
+    logo_base64: Optional[str] = ""
+    terms_and_conditions: Optional[str] = ""
+    footer_note: Optional[str] = "Thank you for choosing our service"
 
 DEFAULT_PRICING = {
     "diagnostic_rate": 300.0,
@@ -436,6 +443,10 @@ DEFAULT_PRICING = {
         {"min_cost": 4001.0, "max_cost": None, "multiplier": 1.25},
     ],
     "high_visibility_gp_percentage": 12.0,
+    "shop_name": "Sree Auto Estimator",
+    "logo_base64": "",
+    "terms_and_conditions": "1. All work carries a 6-month / 10,000 km warranty on labor and parts (whichever comes first).\n2. Customer authorizes the workshop to perform necessary diagnostic and repair work as listed.\n3. Parts replaced will be returned to the customer upon request at the time of collection.\n4. Estimates are valid for 30 days from the date issued.\n5. Payment is due upon completion of work unless otherwise agreed in writing.",
+    "footer_note": "Thank you for choosing Sree Auto. Specialists in BMW & MINI service.",
 }
 
 @api_router.get("/settings/pricing")
@@ -527,12 +538,24 @@ async def startup_event():
     await db.login_attempts.create_index("identifier")
     logger.info("Database indexes created")
     
-    # Seed default pricing settings
+    # Seed default pricing settings (or migrate to include new fields)
     existing_pricing = await db.pricing_settings.find_one({"_id": "global"})
     if not existing_pricing:
         doc = {"_id": "global", **DEFAULT_PRICING}
         await db.pricing_settings.insert_one(doc)
         logger.info("Default pricing settings seeded")
+    else:
+        # Add any missing fields (migration for existing data)
+        update_fields = {}
+        for key, default_val in DEFAULT_PRICING.items():
+            if key not in existing_pricing:
+                update_fields[key] = default_val
+        if update_fields:
+            await db.pricing_settings.update_one(
+                {"_id": "global"},
+                {"$set": update_fields}
+            )
+            logger.info(f"Pricing settings migrated with new fields: {list(update_fields.keys())}")
     
     # Write test credentials
     os.makedirs("/app/memory", exist_ok=True)

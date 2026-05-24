@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
-import { ArrowLeft, Trash2, Eye } from 'lucide-react';
+import { ArrowLeft, Trash2, Pencil, StickyNote } from 'lucide-react';
 import axios from 'axios';
 
 const Quotations = () => {
@@ -93,6 +93,7 @@ const Quotations = () => {
                   <th className="p-4 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Customer</th>
                   <th className="p-4 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Vehicle</th>
                   <th className="p-4 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Grand Total</th>
+                  <th className="p-4 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Notes</th>
                   <th className="p-4 text-left text-xs font-semibold uppercase tracking-wider text-neutral-700">Date</th>
                   <th className="p-4 text-center text-xs font-semibold uppercase tracking-wider text-neutral-700">Actions</th>
                 </tr>
@@ -104,19 +105,32 @@ const Quotations = () => {
                     <td className="p-4 text-neutral-800" data-testid={`customer-${index}`}>{quot.customer_name}</td>
                     <td className="p-4 text-neutral-800" data-testid={`vehicle-${index}`}>{quot.vehicle_model}</td>
                     <td className="p-4 font-bold text-neutral-900" data-testid={`total-${index}`}>{quot.totals.grand_total.toFixed(2)} AED</td>
-                    <td className="p-4 text-neutral-600" data-testid={`date-${index}`}>
-                      {new Date(quot.created_at).toLocaleDateString()}
+                    <td className="p-4 text-neutral-600 max-w-xs" data-testid={`notes-${index}`}>
+                      {quot.internal_notes ? (
+                        <div className="flex items-start gap-1">
+                          <StickyNote className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                          <span className="text-xs truncate" title={quot.internal_notes}>
+                            {quot.internal_notes.length > 50 ? quot.internal_notes.substring(0, 50) + '…' : quot.internal_notes}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-neutral-400">—</span>
+                      )}
+                    </td>
+                    <td className="p-4 text-neutral-600 whitespace-nowrap" data-testid={`date-${index}`}>
+                      {new Date(quot.updated_at || quot.created_at).toLocaleDateString()}
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-2">
                         <Button
-                          onClick={() => alert('View feature coming soon')}
+                          onClick={() => navigate(`/dashboard?id=${quot.id}`)}
                           variant="ghost"
                           size="sm"
                           className="hover:bg-blue-50 hover:text-blue-600 transition-colors duration-200"
-                          data-testid={`view-quotation-${index}`}
+                          data-testid={`edit-quotation-${index}`}
+                          title="Edit quotation"
                         >
-                          <Eye className="w-4 h-4" />
+                          <Pencil className="w-4 h-4" />
                         </Button>
                         <Button
                           onClick={() => deleteQuotation(quot.id)}
@@ -124,6 +138,7 @@ const Quotations = () => {
                           size="sm"
                           className="hover:bg-red-50 hover:text-red-600 transition-colors duration-200"
                           data-testid={`delete-quotation-${index}`}
+                          title="Delete quotation"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
